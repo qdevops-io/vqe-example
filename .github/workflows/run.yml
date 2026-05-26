@@ -1,0 +1,45 @@
+name: run
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "29 6 * * 1"
+  workflow_dispatch:
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      HAS_CREDS: ${{ secrets.QDEVOPS_API_TOKEN != '' && secrets.QDEVOPS_PROJECT_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Lint
+        run: |
+          pip install ruff
+          ruff check .
+
+      - name: Skip notice (no credentials)
+        if: env.HAS_CREDS != 'true'
+        run: |
+          echo "::notice title=Example not executed::QDEVOPS_API_TOKEN or QDEVOPS_PROJECT_ID secret is missing — the live run was skipped. Set them at the qdevops-io org level (or on this repo) to actually exercise the SDK->API->dispatcher path."
+
+      - name: Run VQE example
+        if: env.HAS_CREDS == 'true'
+        env:
+          QDEVOPS_API_TOKEN: ${{ secrets.QDEVOPS_API_TOKEN }}
+          QDEVOPS_PROJECT_ID: ${{ secrets.QDEVOPS_PROJECT_ID }}
+          QDEVOPS_VQE_ITERATIONS: "6"
+          QDEVOPS_VQE_SHOTS: "256"
+        run: python vqe.py
